@@ -11,6 +11,7 @@ export them here — no live rendering, no d2/chromium at present time.
 | `castle`           | walled castle / implicit trust | slide "The Castle"                   |
 | `attestation`      | Server → Agent → Workload      | slide "Concept 4 · Attestation"      |
 | `partner-endpoint` | compromised partner → Dispatch | slide "Round 3 · Omen Rides…"        |
+| `envoy-sidecar`    | app → Envoy ⇄ mTLS ⇄ Envoy; SDS | slide "The Sidecar Picture"         |
 
 `slides.md` references the PNGs as `![...](diagrams/<name>.png)`. Keep the **same
 basename** on export and the slide picks it up with no edit.

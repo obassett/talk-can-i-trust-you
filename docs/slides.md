@@ -1,6 +1,6 @@
 ---
 title: "Can I Trust You?"
-sub_title: "Service-to-Service Identity with SPIFFE"
+sub_title: "Service-to-Service Identity with SPIFFE & Envoy"
 author: "Oliver Bassett"
 options:
   end_slide_shorthand: true
@@ -11,7 +11,7 @@ theme:
 Can I Trust You?
 ================
 
-## Service-to-Service Identity with SPIFFE
+## Service-to-Service Identity with SPIFFE & Envoy
 
 <!-- newlines: 2 -->
 
@@ -123,12 +123,13 @@ _Photo by Mohammad Rahmani on Unsplash_
 Round 1 · Lateral Movement
 ==========================
 
-```python
-# Omen, now running inside the cluster:
-httpx.post(
-    "http://dispatch.internal/ship",
-    json={"package_id": "playstation-5", "address": "Omen's lair"},
-)
+```bash
+# Omen, now with a shell inside the cluster:
+$ curl -X POST http://dispatch.internal/ship \
+    -H 'content-type: application/json' \
+    -d '{"package_id": "playstation-5", "address": "Omen HQ"}'
+
+{"status": "shipped"}
 # 200 OK. Shipped. No charge. No question asked.
 ```
 
@@ -200,11 +201,13 @@ def ship(order: ShipRequest, x_api_key: str = Header()):
 Round 2 · Omen Harvests
 =======================
 
-```python
+```bash
 # Omen pops ONE pod. The key is right there in the environment.
-os.environ["DISPATCH_API_KEY"]
-# ...or if it's on disk / in a mounted secret / in a log line:
-open("/proc/self/environ").read()
+$ tr '\0' '\n' < /proc/self/environ | grep DISPATCH_API_KEY
+DISPATCH_API_KEY=s3cr3t-shared-by-six-services
+
+# ...or one over-broad RBAC binding away, in a Kubernetes Secret:
+$ kubectl get secret dispatch-api-key -o jsonpath='{.data.key}' | base64 -d
 
 # Now Omen holds a valid credential — and can replay it anywhere.
 ```
@@ -334,7 +337,7 @@ The runtime that hands those identities out and rotates them.
 
 <!-- newlines: 1 -->
 
-_(Both CNCF open-source. No product to buy.)_
+_(Both CNCF **graduated** projects. No product to buy.)_
 
 
 <!-- end_slide -->
@@ -422,6 +425,29 @@ The identity is _bound to platform facts._ You can't claim it just by asking.
 
 <!-- end_slide -->
 
+…or, on Kubernetes
+==================
+
+```yaml
+# spire-controller-manager: register every pod, declaratively
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: prod-workloads
+spec:
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}\
+    /sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector:
+    matchLabels: { env: prod }
+```
+
+<!-- newlines: 1 -->
+
+## Identity from pod facts. No tickets, no `entry create`.
+
+
+<!-- end_slide -->
+
 The Payoff — Before We Even Write Code
 ======================================
 
@@ -464,52 +490,110 @@ with X509Source() as source:
 
 <!-- end_slide -->
 
-DEMO · mTLS That Authorizes a *Specific* Identity
-=================================================
-
-```python
-# dispatch_service.py — the server side
-from spiffe import SpiffeId, X509Source
-from spiffetls import listen, ListenOptions
-from spiffetls.mode import ServerTlsMode
-from spiffetls.tlsconfig.authorize import authorize_id
-
-source = X509Source()
-options = ListenOptions(
-    tls_mode=ServerTlsMode.MTLS,
-    # Sam's third wish, granted: Dispatch accepts ONLY the Order Service.
-    authorize_fn=authorize_id(
-        SpiffeId("spiffe://acme.internal/ns/prod/sa/order-service")
-    ),
-)
-listener = listen("0.0.0.0:8443", source, options)
-```
+Two Ways to Use an SVID
+=======================
 
 <!-- newlines: 1 -->
 
-> 🔑 **`just attack`** — Omen (a valid SVID, but *not* order-service) is rejected at the handshake.
+## In-process — a library
+
+`py-spiffe`, `go-spiffe`, `java-spiffe`… The app fetches its SVID and does mTLS itself.
+
+<!-- newlines: 1 -->
+
+## Sidecar — a proxy
+
+**Envoy** fetches the SVID and does mTLS on the app's behalf.
+The app speaks plain HTTP to `localhost` and **never touches a cert.**
+
+<!-- newlines: 1 -->
+
+_Same SPIFFE ID either way. Pick per team, mix freely._
 
 
 <!-- end_slide -->
 
-DEMO · The Client Dials, and Checks the Server Too
-==================================================
+The Sidecar Picture
+===================
 
-```python
-# order_service.py — the client side
-from spiffe import SpiffeId, X509Source
-from spiffetls import dial
-from spiffetls.tlsconfig.authorize import authorize_id
+<!-- newlines: 1 -->
 
-with X509Source() as source:
-    conn = dial(
-        "dispatch.prod:8443",
-        source,
-        # Mutual: Order also insists it's really talking to Dispatch.
-        authorize_fn=authorize_id(
-            SpiffeId("spiffe://acme.internal/ns/prod/sa/dispatch-service")
-        ),
-    )
+![envoy sidecar](diagrams/envoy-sidecar.png)
+
+<!-- newlines: 1 -->
+
+## Same pod, same service account → same SPIFFE ID.
+
+
+<!-- end_slide -->
+
+Envoy · SVIDs over SDS
+======================
+
+```yaml
+# The SPIRE agent's Workload API socket also speaks Envoy's SDS.
+clusters:
+- name: spire_agent
+  http2_protocol_options: {}
+  load_assignment:
+    endpoints:
+    - lb_endpoints:
+      - endpoint: { address: { pipe: { path: /run/spire/sockets/api.sock } } }
+
+# ...then, in any TLS context: "give me MY identity"
+tls_certificate_sds_secret_configs:
+- name: "spiffe://acme.internal/ns/prod/sa/dispatch-service"
+  sds_config: { api_config_source: { api_type: GRPC,
+    grpc_services: { envoy_grpc: { cluster_name: spire_agent } } } }
+```
+
+<!-- newlines: 1 -->
+
+**No cert files. No restarts.** SPIRE pushes the rotated SVID to Envoy live.
+
+
+<!-- end_slide -->
+
+Envoy · Accept *Only* the Order Service
+=======================================
+
+```yaml
+# Dispatch's sidecar — inbound listener
+# envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+require_client_certificate: true
+common_tls_context:
+  tls_certificate_sds_secret_configs: [ ...dispatch-service... ]
+  combined_validation_context:
+    validation_context_sds_secret_config:
+      name: "spiffe://acme.internal"           # trust bundle, also via SDS
+    default_validation_context:
+      match_typed_subject_alt_names:          # Sam's third wish, granted
+      - san_type: URI
+        matcher: { exact: "spiffe://acme.internal/ns/prod/sa/order-service" }
+```
+
+<!-- newlines: 1 -->
+
+> 🔑 **`just attack`** — same rule, enforced in-process by our demo app:
+> Omen (a valid SVID, but *not* order-service) is rejected at the handshake.
+
+
+<!-- end_slide -->
+
+Envoy · The Client Checks Too
+=============================
+
+```yaml
+# Order's sidecar — the upstream cluster for Dispatch
+# envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+common_tls_context:
+  tls_certificate_sds_secret_configs: [ ...order-service... ]
+  combined_validation_context:
+    validation_context_sds_secret_config: { name: "spiffe://acme.internal" }
+    default_validation_context:
+      match_typed_subject_alt_names:
+      - san_type: URI
+        matcher: { exact: "spiffe://acme.internal/ns/prod/sa/dispatch-service" }
 ```
 
 <!-- newlines: 1 -->
@@ -523,24 +607,31 @@ Both directions authorized by identity. **No IP lists. No shared secrets.**
 
 <!-- end_slide -->
 
-Drop SPIFFE into httpx
-======================
+Envoy · Per-Route Authorization
+===============================
 
-```python
-from spiffe import X509Source
-from spiffetls import SpiffeSSLContext
-import httpx
-
-source = X509Source()
-ssl_context = SpiffeSSLContext(source)          # refreshes as the SVID rotates
-client = httpx.Client(verify=ssl_context)
-
-r = client.get("https://dispatch.prod:8443/health")
+```yaml
+# Dispatch's sidecar — HTTP filter chain
+- name: envoy.filters.http.rbac
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
+    rules:
+      action: ALLOW
+      policies:
+        order-may-ship:
+          permissions:
+          - and_rules: { rules: [
+              { header: { name: ":method", string_match: { exact: "POST" } } },
+              { url_path: { path: { exact: "/ship" } } } ] }
+          principals:
+          - authenticated:
+              principal_name:
+                exact: "spiffe://acme.internal/ns/prod/sa/order-service"
 ```
 
 <!-- newlines: 1 -->
 
-`SpiffeSSLContext` is a stdlib-compatible SSL context → works with `httpx`, `requests`, `urllib3`.
+**AuthN at the handshake. AuthZ per route.** Both keyed on the SPIFFE ID.
 
 
 <!-- end_slide -->
@@ -564,27 +655,11 @@ with JwtSource() as source:
 
 <!-- newlines: 1 -->
 
+Envoy can validate these too: the `jwt_authn` filter + SPIRE's OIDC Discovery Provider JWKS.
+
+<!-- newlines: 1 -->
+
 > 🔑 **`just jwt`** — fetch an audience-scoped JWT-SVID (only valid for the partner).
-
-
-<!-- end_slide -->
-
-The Authorization Vocabulary
-============================
-
-```python
-from spiffe import SpiffeId, TrustDomain
-from spiffetls.tlsconfig.authorize import (
-    authorize_id,         # exactly this one workload
-    authorize_one_of,     # any from an explicit allow-set
-    authorize_member_of,  # anyone in a trust domain
-    authorize_any,        # authn only — you'll authorize elsewhere
-)
-
-authorize_id(SpiffeId("spiffe://acme.internal/ns/prod/sa/order-service"))
-authorize_one_of({order_id, refund_id})
-authorize_member_of(TrustDomain("acme.internal"))
-```
 
 
 <!-- end_slide -->
@@ -594,15 +669,17 @@ You Are Not Alone
 
 <!-- newlines: 1 -->
 
-## SPIFFE is a substrate, not just a Python library.
+## SPIFFE is a substrate, not a library or a mesh.
 
 <!-- newlines: 1 -->
 
-- **Kubernetes** — SPIRE runs natively; identity per pod/service-account.
-- **Istio / Envoy** — service-mesh mTLS is SPIFFE identities under the hood.
+- **Envoy + SPIRE** — SDS straight from the agent socket, as you just saw.
+- **Istio** — every Envoy sidecar carries a SPIFFE ID; can plug in SPIRE as the CA.
+- **Cilium** — mutual authentication backed by SPIRE.
+- **Kubernetes** — SPIRE + controller-manager: identity per pod / service account.
 - **Dapr** — sidecar identity built on SPIFFE.
-- **Teleport** — Remote Access to systems and applications uses SPIFFE for identities.
-- Plus **Go, Java, Rust, C/C++** libraries — same IDs, one trust domain.
+- **Teleport** — Workload Identity issues SPIFFE SVIDs.
+- Plus **Go, Java, Rust, Python, C/C++** libraries — same IDs, one trust domain.
 
 
 <!-- end_slide -->
@@ -636,7 +713,9 @@ Resources & Contact
 <!-- newlines: 1 -->
 
 - SPIFFE & SPIRE: **spiffe.io**
-- Python: **`pip install spiffe spiffe-tls`** · github.com/HewlettPackard/py-spiffe
+- Envoy + SPIRE: **spiffe.io/docs/latest/microservices/envoy/**
+  · worked example: github.com/spiffe/spire-tutorials → `k8s/envoy-x509`
+- Python: **`pip install spiffe spiffe-tls`** (py-spiffe)
 - Slides & demo repo: _https://github.com/obassett/talk-can-i-trust-you_
 - _Oliver Bassett - https://linkedin.com/in/oliverbassett_
 
@@ -659,16 +738,16 @@ ctx.load_verify_locations("ca.crt")
 ctx.verify_mode = ssl.CERT_REQUIRED                  # any valid cert = trusted
 ```
 
-**After (SPIFFE):**
+**After (SPIFFE + Envoy):** _no code change in the app at all_
 
-```python
-source = X509Source()                                # no secret on disk
-options = ListenOptions(
-    tls_mode=ServerTlsMode.MTLS,
-    authorize_fn=authorize_id(                        # a name, not just validity
-        SpiffeId("spiffe://acme.internal/ns/prod/sa/order-service")
-    ),
-)
-listener = listen("0.0.0.0:8443", source, options)   # SVID rotates itself
+```yaml
+require_client_certificate: true
+common_tls_context:
+  tls_certificate_sds_secret_configs:          # no key on disk; rotates itself
+  - name: "spiffe://acme.internal/ns/prod/sa/dispatch-service"
+  combined_validation_context:
+    default_validation_context:
+      match_typed_subject_alt_names:           # a name, not just validity
+      - san_type: URI
+        matcher: { exact: "spiffe://acme.internal/ns/prod/sa/order-service" }
 ```
-

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="520" viewBox="0 0 1100 520">
+<defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M0,0 L8,3 L0,6 Z" fill="#6c6ff5"/></marker></defs>
+<rect x="30" y="70" width="440" height="190" rx="16" fill="none" stroke="#6c7086" stroke-width="2" stroke-dasharray="8 6"/>
+<rect x="630" y="70" width="440" height="190" rx="16" fill="none" stroke="#6c7086" stroke-width="2" stroke-dasharray="8 6"/>
+<rect x="50" y="125" width="170" height="80" rx="12" fill="#313244" stroke="#6c6ff5" stroke-width="3"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="24" font-weight="bold" fill="#cdd6f4" text-anchor="middle" dominant-baseline="middle" x="135.0" y="165.0">Order app</text>
+<rect x="280" y="125" width="170" height="80" rx="12" fill="#313244" stroke="#6c6ff5" stroke-width="3"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="24" font-weight="bold" fill="#cdd6f4" text-anchor="middle" dominant-baseline="middle" x="365.0" y="165.0">Envoy</text>
+<rect x="650" y="125" width="170" height="80" rx="12" fill="#313244" stroke="#6c6ff5" stroke-width="3"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="24" font-weight="bold" fill="#cdd6f4" text-anchor="middle" dominant-baseline="middle" x="735.0" y="165.0">Envoy</text>
+<rect x="880" y="125" width="170" height="80" rx="12" fill="#313244" stroke="#6c6ff5" stroke-width="3"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="24" font-weight="bold" fill="#cdd6f4" text-anchor="middle" dominant-baseline="middle" x="965.0" y="165.0">Dispatch app</text>
+<rect x="400" y="360" width="300" height="80" rx="12" fill="#313244" stroke="#6c6ff5" stroke-width="3"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="24" font-weight="bold" fill="#cdd6f4" text-anchor="middle" dominant-baseline="middle" x="550.0" y="400.0">SPIRE Agent</text>
+<line x1="220" y1="165" x2="280" y2="165" stroke="#6c6ff5" stroke-width="3" marker-end="url(#ah)"/>
+<line x1="820" y1="165" x2="880" y2="165" stroke="#6c6ff5" stroke-width="3" marker-end="url(#ah)"/>
+<line x1="450" y1="165" x2="650" y2="165" stroke="#6c6ff5" stroke-width="5" marker-start="url(#ah)" marker-end="url(#ah)"/>
+<line x1="510" y1="360" x2="380" y2="205" stroke="#6c6ff5" stroke-width="3" marker-end="url(#ah)"/>
+<line x1="590" y1="360" x2="720" y2="205" stroke="#6c6ff5" stroke-width="3" marker-end="url(#ah)"/>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="16" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="250" y="55">order pod · sa/order-service</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="16" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="850" y="55">dispatch pod · sa/dispatch-service</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="14" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="250" y="245">plain HTTP on localhost</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="14" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="850" y="245">plain HTTP on localhost</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="18" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="550" y="140">mTLS</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="16" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="550" y="192">X.509-SVIDs</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="16" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="550" y="312">SDS</text>
+<text font-family="Segoe UI, Helvetica, sans-serif" font-size="16" fill="#6c7086" text-anchor="middle" dominant-baseline="middle" x="550" y="470">SVIDs + trust bundle over the Workload API socket</text>
+</svg>
